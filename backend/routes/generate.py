@@ -3,12 +3,19 @@ import re
 from flask import Blueprint, request, jsonify
 from backend.services.ai_service import AIService, AIServiceError
 from backend.utils.logger import logger
+from backend.constants import (
+    VALID_TONES,
+    VALID_LANGUAGES,
+    MAX_TOPIC_LENGTH,
+    MAX_POINTS_LENGTH,
+    ERROR_TOPIC_REQUIRED,
+    ERROR_TOPIC_TOO_LONG,
+    ERROR_POINTS_TOO_LONG,
+    ERROR_TONE_INVALID,
+    ERROR_LANGUAGE_INVALID,
+)
 
 generate_bp = Blueprint("generate", __name__)
-
-VALID_TONES = ["professional", "friendly", "formal"]
-VALID_LANGUAGES = ["en", "ar"]
-
 
 def sanitize_input(text, max_length):
     if not text:
@@ -31,43 +38,130 @@ def extract_json(text):
     return text.strip()
 
 
-@generate_bp.route("/api/v1/generate", methods=["POST"])
-def generate():
-    data = request.get_json() or {}
-    raw_topic = data.get("topic", "")
-    raw_points = data.get("points", "")
+def validate_request_data(data):
+    """Validate and sanitize request data.
     
-    if not raw_topic:
-        return jsonify({"error": "Topic is required"}), 400
+    Args:
+        data: Dictionary containing request data
+        
+    Returns:
+        Tuple of (sanitized_data, error_tuple) where error_tuple is None if valid
+    """
+    if not data or not data.get("topic"):
+        return None, (400, {"error": ERROR_TOPIC_REQUIRED})
     
-    if len(raw_topic) > 200:
-        return jsonify({"error": "Topic must be 200 characters or less"}), 400
-    
-    if len(raw_points) > 500:
-        return jsonify({"error": "Points must be 500 characters or less"}), 400
-
-    topic = sanitize_input(raw_topic, 200)
+    topic = data.get("topic", "")
     tone = data.get("tone", "professional")
-    points = sanitize_input(raw_points, 500)
+    points = data.get("points", "")
     language = data.get("language", "en")
-
-    if len(topic) > 200:
-        return jsonify({"error": "Topic must be 200 characters or less"}), 400
-
+    
+    # Validate topic length (before sanitization)
+    if len(topic) > MAX_TOPIC_LENGTH:
+        return None, (400, {"error": ERROR_TOPIC_TOO_LONG})
+    
+    # Validate tone
     if tone not in VALID_TONES:
-        return jsonify({"error": f"Tone must be one of: {', '.join(VALID_TONES)}"}), 400
-
-    if len(points) > 500:
-        return jsonify({"error": "Points must be 500 characters or less"}), 400
-
+        return None, (400, {"error": ERROR_TONE_INVALID.format(valid_tones=', '.join(VALID_TONES))})
+    
+    # Validate points length (before sanitization)
+    if len(points) > MAX_POINTS_LENGTH:
+        return None, (400, {"error": ERROR_POINTS_TOO_LONG})
+    
+    # Validate language
     if language not in VALID_LANGUAGES:
-        return jsonify({"error": f"Language must be one of: {', '.join(VALID_LANGUAGES)}"}), 400
+        return None, (400, {"error": ERROR_LANGUAGE_INVALID.format(valid_languages=', '.join(VALID_LANGUAGES))})
+    
+    # Sanitize inputs after validation
+    topic_sanitized = sanitize_input(topic, MAX_TOPIC_LENGTH)
+    points_sanitized = sanitize_input(points, MAX_POINTS_LENGTH)
+    
+    return {
+        "topic": topic_sanitized,
+        "tone": tone,
+        "points": points_sanitized,
+        "language": language,
+    }, None
 
-    prompt = f"""Write a JSON object only, no markdown, no explanation. Format: {{"subject":"...","body":"...","word_count":N}}
+
+def build_prompt(topic, tone, points, language):
+    """Build the AI generation prompt.
+    
+    Args:
+        topic: Email topic
+        tone: Email tone
+        points: Key points to include
+        language: Language for the email
+        
+    Returns:
+        Formatted prompt string
+    """
+    return f"""Write a JSON object only, no markdown, no explanation. Format: {{"subject":"...","body":"...","word_count":N}}
 Topic: {topic}
 Tone: {tone}
 Key points: {points}
 Language: {language}"""
+
+
+def parse_ai_response(response_text):
+    """Parse and validate AI response.
+    
+    Args:
+        response_text: Raw text response from AI
+        
+    Returns:
+        Dictionary with subject, body, and word_count
+        
+    Raises:
+        ValueError: If response is invalid or missing required fields
+    """
+    if not response_text or not response_text.strip():
+        raise ValueError("Empty response")
+    
+    clean_response = extract_json(response_text)
+    
+    try:
+        result = json.loads(clean_response)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Invalid JSON: {e}")
+    
+    required_fields = ["subject", "body", "word_count"]
+    for field in required_fields:
+        if field not in result:
+            raise ValueError(f"Missing required field: {field}")
+    
+    return result
+
+
+@generate_bp.route("/api/v1/generate", methods=["POST"])
+def generate():
+    # Check content type - if not JSON, return 415
+    if request.content_type and "application/json" not in request.content_type:
+        return jsonify({
+            "success": False,
+            "error": "Content-Type must be application/json",
+            "status": 415
+        }), 415
+    
+    try:
+        data = request.get_json() or {}
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Invalid JSON data",
+            "status": 400
+        }), 400
+    
+    # Validate request data
+    validated, error = validate_request_data(data)
+    if error:
+        return jsonify({"success": False, "error": error[1]["error"], "status": error[0]}), error[0]
+    
+    topic = validated["topic"]
+    tone = validated["tone"]
+    points = validated["points"]
+    language = validated["language"]
+
+    prompt = build_prompt(topic, tone, points, language)
 
     try:
         ai_service = AIService()
@@ -75,19 +169,33 @@ Language: {language}"""
         logger.info("Email generated successfully")
 
         try:
-            clean_response = extract_json(response)
-            result = json.loads(clean_response)
-        except (json.JSONDecodeError, Exception) as e:
+            result = parse_ai_response(response)
+        except (json.JSONDecodeError, ValueError) as e:
             logger.error(f"Failed to parse AI response: {e}")
-            return jsonify({"error": "Failed to generate valid email"}), 500
+            return jsonify({
+                "success": False,
+                "error": "Failed to generate valid email response",
+                "status": 500
+            }), 500
 
-        if not all(k in result for k in ["subject", "body", "word_count"]):
-            return jsonify({"error": "Invalid response format"}), 500
-
-        return jsonify(result)
+        return jsonify({
+            "success": True,
+            "status": 200,
+            "message": "Email generated successfully",
+            "data": result
+        }), 200
+        
     except AIServiceError as e:
         logger.error(f"AIService error: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({
+            "success": False,
+            "error": str(e),
+            "status": 500
+        }), 500
     except Exception as e:
         logger.error(f"Unexpected error: {e}")
-        return jsonify({"error": "Internal server error"}), 500
+        return jsonify({
+            "success": False,
+            "error": "Internal server error",
+            "status": 500
+        }), 500

@@ -1,18 +1,12 @@
-<!-- markdownlint-disable-next-line -->
-<p align="center">
-  <h1>EmailAI</h1>
-  <p>AI-powered professional email generator</p>
-</p>
+# EmailAI
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://www.python.org/)
-[![Flask](https://img.shields.io/badge/Flask-3.0+-green.svg)](https://flask.palletsprojects.com/)
+AI-powered professional email generator — write perfect emails instantly.
 
-EmailAI generates professional emails in seconds using AI. Just enter your topic, tone, and key points — get a polished email ready to send.
+![screenshot](screenshot.png)
 
 ## Features
 
-- Generate professional emails from any topic
+- Generate professional emails from any topic in seconds
 - Multiple tones: Professional, Friendly, Formal
 - Bilingual: English and Arabic support
 - Clean dark-themed web interface
@@ -20,57 +14,71 @@ EmailAI generates professional emails in seconds using AI. Just enter your topic
 - REST API with CORS enabled
 - Health check endpoint
 - Docker & Docker Compose support
-- Input validation & error handling
+- Input validation & comprehensive error handling
+- Production-ready with security headers (CSP, HSTS, etc.)
 
-## Use Cases
+## Tech Stack
 
-- Business communications
-- Client follow-ups
-- Team announcements
-- Meeting requests
-- Project updates
-- Any professional correspondence
+- **Backend**: Python 3.11, Flask 3.0+, Flask-CORS
+- **AI**: Groq API (Llama 3.1 8B)
+- **Frontend**: Vanilla HTML/CSS/JavaScript
+- **Container**: Docker & Docker Compose
+- **Testing**: pytest
+- **Deployment**: GitHub Actions
 
-## Screenshots
+## How to Run
 
-![EmailAI Interface](screenshot.png)
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/yourusername/EmailAI.git
+   cd EmailAI
+   ```
 
-## Getting Started
+2. **Copy the environment file**
+   ```bash
+   cp .env.example .env
+   ```
 
-### Prerequisites
+3. **Add your Groq API key**
+   Edit `.env` and set `GROQ_API_KEY` to your [Groq API key](https://console.groq.com)
 
-- Python 3.11+
-- Groq API key (free at [console.groq.com](https://console.groq.com))
+4. **Install dependencies**
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-### Local Setup
+5. **Run the application**
+   ```bash
+   python app.py
+   ```
 
-```bash
-# Clone and enter directory
-git clone httpsgithub.com:yourusername/EmailAI.git
-cd EmailAI
+   Open http://localhost:7860 in your browser.
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy environment file
-cp .env.example .env
-
-# Add your Groq API key
-# Edit .env and set GROQ_API_KEY
-
-# Run the app
-python app.py
-```
-
-Open http://127.0.0.1:5000
-
-### Docker
+## Docker
 
 ```bash
-cp .env.example .env
-# Add your GROQ_API_KEY to .env
 docker-compose up --build
 ```
+
+The app will be available at http://localhost:7860.
+
+## Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GROQ_API_KEY` | - | **Required**. Your Groq API key |
+| `FLASK_DEBUG` | `False` | Enable debug mode |
+| `HOST` | `0.0.0.0` | Server host |
+| `PORT` | `7860` | Server port |
+| `ENVIRONMENT` | `development` | Environment: `development`, `staging`, `production`, `testing` |
+| `MODEL` | `llama-3.1-8b-instant` | Groq model to use |
+| `MAX_TOKENS` | `1024` | Maximum response tokens |
+| `TEMPERATURE` | `0.5` | Model temperature (0.0–2.0) |
+| `REQUEST_MAX_SIZE` | `1048576` | Max request size in bytes (1MB) |
+| `CORS_ORIGINS` | `*` | Allowed CORS origins (comma-separated) |
+| `API_VERSION` | `v1` | API version prefix |
+| `LOG_LEVEL` | `INFO` | Logging level |
+| `PROFILE_TOKEN_MAX_AGE` | `3600` | Profile token max age in seconds |
 
 ## API Usage
 
@@ -79,7 +87,7 @@ docker-compose up --build
 Generate an email:
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/generate \
+curl -X POST http://localhost:7860/api/v1/generate \
   -H "Content-Type: application/json" \
   -d '{
     "topic": "Project meeting",
@@ -89,32 +97,37 @@ curl -X POST http://localhost:5000/api/v1/generate \
   }'
 ```
 
-Response:
-
+**Response:**
 ```json
 {
-  "subject": "Project Meeting - Timeline Discussion",
-  "body": "Dear Team,\n\nI hope...",
-  "word_count": 156
+  "success": true,
+  "status": 200,
+  "message": "Email generated successfully",
+  "data": {
+    "subject": "Project Meeting - Timeline Discussion",
+    "body": "Dear Team,...",
+    "word_count": 156
+  }
 }
 ```
 
 ### GET /api/health
 
 Check API status:
-
 ```bash
-curl http://localhost:5000/api/health
+curl http://localhost:7860/api/health
 ```
 
-## Configuration
+## Testing
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| GROQ_API_KEY | - | Required API key from Groq |
-| FLASK_DEBUG | False | Enable debug mode |
-| HOST | 0.0.0.0 | Server host |
-| PORT | 5000 | Server port |
-| MODEL | llama-3.1-8b-instant | Groq model |
-| MAX_TOKENS | 1024 | Max response tokens |
-| TEMPERATURE | 0.5 | Model temperature |
+```bash
+python -m pytest tests/ -v
+```
+
+## License
+
+MIT License — see LICENSE file for details.
+
+---
+
+Built with ❤️ for fast, professional communication.
