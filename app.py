@@ -28,7 +28,20 @@ def _get_server_config() -> Tuple[str, int, bool]:
 
 _load_environment()
 app = create_app()
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+# تم تعديل الـ CORS هنا لحماية الـ API وتحديد النطاقات المسموحة
+allowed_origins = os.getenv(
+    "ALLOWED_ORIGINS",
+    "http://localhost:3000,http://localhost:7860"
+).split(",")
+
+CORS(
+    app,
+    resources={r"/api/*": {"origins": allowed_origins}},
+    supports_credentials=True,
+    allow_headers=["Content-Type", "Authorization"],
+    methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+)
 
 if __name__ == "__main__":
     host, port, debug = _get_server_config()
